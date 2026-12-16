@@ -144,20 +144,28 @@ function GenreGrid() {
         <Clapperboard aria-hidden="true" className="size-5 text-accent" /> Browse by genre
       </h2>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6">
-        {GENRES.filter((genre) => genre.id !== 10770).map((genre) => {
+        {GENRES.filter((genre) => genre.id !== 10770).map((genre, index) => {
           const style = GENRE_STYLES[genre.id];
           return (
             <li key={genre.id}>
               <Link
                 to={discoverHref({ genres: [genre.id], sort: 'popularity.desc' })}
-                className="group/genre relative flex h-20 items-end overflow-hidden rounded-2xl p-3.5 ring-1 ring-inset ring-white/10 transition-transform duration-300 hover:-translate-y-0.5 sm:h-24"
-                style={{ backgroundImage: `linear-gradient(135deg, ${style.from}, ${style.to})` }}
+                className="genre-tile relative flex h-20 items-end overflow-hidden rounded-2xl bg-neutral-900 p-3.5 ring-1 ring-inset ring-white/10 sm:h-24"
+                style={{ '--g-from': style.from, '--g-to': style.to, '--glow-delay': `${-((index * 1.7) % 12)}s` }}
               >
-                <span
-                  aria-hidden="true"
-                  className="absolute -right-6 -top-6 size-24 rounded-full bg-white/15 blur-xl transition-transform duration-500 group-hover/genre:scale-150"
+                <img
+                  src={style.image}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  width="640"
+                  height="320"
+                  className="genre-tile__photo absolute inset-0 -z-10 size-full object-cover"
                 />
-                <span className="relative text-[15px] font-semibold text-white drop-shadow">{genre.name}</span>
+                <span aria-hidden="true" className="genre-tile__glow -z-10" />
+                <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-t from-black/75 via-black/25 to-transparent" />
+                <span aria-hidden="true" className="genre-tile__sheen" />
+                <span className="relative text-[15px] font-semibold text-white drop-shadow-md">{genre.name}</span>
               </Link>
             </li>
           );

@@ -122,4 +122,5 @@ The library is stored in your browser's `localStorage` under `moviehub-*` keys. 
 
 - Movie data and images: [TMDB](https://www.themoviedb.org/). This product uses the TMDB API but is not endorsed or certified by TMDB.
 - Streaming availability: [JustWatch](https://www.justwatch.com/), via TMDB.
+- Genre photos: [Wikimedia Commons](https://commons.wikimedia.org/) contributors (CC0, CC BY and CC BY-SA). See [src/assets/genres/CREDITS.md](src/assets/genres/CREDITS.md) for each photo, its author and its license.
 - Icons: [Lucide](https://lucide.dev) (ISC License). Fonts: Inter and Instrument Serif (SIL Open Font License).

@@ -41,25 +41,30 @@ export function genreIdsOf(movie) {
   return [];
 }
 
-/** Visual identity for the "Browse by genre" tiles. */
+// Genre photos come from Wikimedia Commons; authors and licenses are listed in
+// src/assets/genres/CREDITS.md.
+const PHOTOS = import.meta.glob('../assets/genres/*.webp', { eager: true, import: 'default' });
+const photo = (name) => PHOTOS[`../assets/genres/${name}.webp`];
+
+/** Visual identity for the "Browse by genre" tiles: a photo plus two accent colors for its lighting. */
 export const GENRE_STYLES = {
-  28: { from: '#f97316', to: '#b91c1c' },
-  12: { from: '#22c55e', to: '#0f766e' },
-  16: { from: '#f472b6', to: '#8b5cf6' },
-  35: { from: '#facc15', to: '#f97316' },
-  80: { from: '#64748b', to: '#1e293b' },
-  99: { from: '#94a3b8', to: '#334155' },
-  18: { from: '#a855f7', to: '#4c1d95' },
-  10751: { from: '#38bdf8', to: '#6366f1' },
-  14: { from: '#c084fc', to: '#0ea5e9' },
-  36: { from: '#d97706', to: '#78350f' },
-  27: { from: '#7f1d1d', to: '#0f0f0f' },
-  10402: { from: '#ec4899', to: '#be123c' },
-  9648: { from: '#6366f1', to: '#1e1b4b' },
-  10749: { from: '#fb7185', to: '#be185d' },
-  878: { from: '#06b6d4', to: '#1d4ed8' },
-  53: { from: '#ef4444', to: '#450a0a' },
+  28: { from: '#f97316', to: '#b91c1c', image: photo('action') },
+  12: { from: '#22c55e', to: '#0f766e', image: photo('adventure') },
+  16: { from: '#f472b6', to: '#8b5cf6', image: photo('animation') },
+  35: { from: '#facc15', to: '#f97316', image: photo('comedy') },
+  80: { from: '#3b82f6', to: '#f43f5e', image: photo('crime') },
+  99: { from: '#cbd5e1', to: '#f59e0b', image: photo('documentary') },
+  18: { from: '#a855f7', to: '#dc2626', image: photo('drama') },
+  10751: { from: '#38bdf8', to: '#6366f1', image: photo('family') },
+  14: { from: '#c084fc', to: '#0ea5e9', image: photo('fantasy') },
+  36: { from: '#d97706', to: '#78350f', image: photo('history') },
+  27: { from: '#dc2626', to: '#7f1d1d', image: photo('horror') },
+  10402: { from: '#ec4899', to: '#be123c', image: photo('music') },
+  9648: { from: '#6366f1', to: '#14b8a6', image: photo('mystery') },
+  10749: { from: '#fb7185', to: '#be185d', image: photo('romance') },
+  878: { from: '#06b6d4', to: '#1d4ed8', image: photo('scifi') },
+  53: { from: '#ef4444', to: '#b45309', image: photo('thriller') },
   10770: { from: '#a3a3a3', to: '#404040' },
-  10752: { from: '#84cc16', to: '#3f6212' },
-  37: { from: '#f59e0b', to: '#7c2d12' },
+  10752: { from: '#84cc16', to: '#3f6212', image: photo('war') },
+  37: { from: '#f59e0b', to: '#7c2d12', image: photo('western') },
 };

@@ -74,7 +74,16 @@ export function Footer() {
             <a href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer" className="font-medium text-fg-muted underline-offset-2 hover:underline">
               JustWatch
             </a>
-            .
+            . Genre photos from{' '}
+            <a
+              href="https://github.com/ali-dw/Movies/blob/main/src/assets/genres/CREDITS.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-fg-muted underline-offset-2 hover:underline"
+            >
+              Wikimedia Commons
+            </a>{' '}
+            contributors.
           </p>
           <p className="shrink-0">© {year} YML · Your Movie List</p>
         </div>
