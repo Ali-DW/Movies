@@ -1,0 +1,19 @@
+{
+  "name": "yml-tmdb-proxy",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker that keeps the TMDB API key server-side for YML.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "secret:token": "wrangler secret put TMDB_ACCESS_TOKEN",
+    "secret:key": "wrangler secret put TMDB_API_KEY"
+  },
+  "devDependencies": {
+    "wrangler": "^4.174.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261210.1": true
+  }
+}

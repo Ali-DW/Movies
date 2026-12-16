@@ -1,0 +1,345 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource/instrument-serif/400.css';
+@import '@fontsource/instrument-serif/400-italic.css';
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Design tokens. Every colour in the UI comes from these variables, so the
+   light and dark themes stay consistent. Values are tuned for WCAG AA contrast.
+   ───────────────────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: light;
+  --bg: #f6f5f3;
+  --surface: #ffffff;
+  --surface-2: #efeeeb;
+  --surface-3: #e4e2de;
+  --line: rgb(20 18 14 / 0.1);
+  --line-strong: rgb(20 18 14 / 0.18);
+  --fg: #16140f;
+  --fg-muted: #56524a;
+  --fg-subtle: #6f6a60;
+  --accent: #f5a524;
+  --accent-strong: #e8930c;
+  --accent-fg: #1a1204;
+  --accent-text: #a75d00;
+  --fav: #e11d48;
+  --list: #0369a1;
+  --seen: #047857;
+  --coll: #6d28d9;
+  --danger: #dc2626;
+  --shadow-color: 30 25 15;
+  /* The page background, captured here so dark-scoped sections (hero, movie header) can fade into it. */
+  --page-bg: var(--bg);
+  /* Chart marks and chrome, validated for contrast and colour-vision separation on --surface. */
+  --chart-rating: #d97706;
+  --chart-seen: #047857;
+  --chart-grid: #ebe9e5;
+  --chart-axis: #c4c1ba;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg: #0b0b0f;
+  --surface: #131318;
+  --surface-2: #1b1b22;
+  --surface-3: #25252e;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.16);
+  --fg: #f4f3f1;
+  --fg-muted: #a9a7a3;
+  --fg-subtle: #8a8884;
+  --accent: #fbbf24;
+  --accent-strong: #fcd34d;
+  --accent-fg: #1a1204;
+  --accent-text: #fcd34d;
+  --fav: #fb7185;
+  --list: #38bdf8;
+  --seen: #34d399;
+  --coll: #a78bfa;
+  --danger: #f87171;
+  --shadow-color: 0 0 0;
+  --chart-rating: #d97706;
+  --chart-seen: #10b981;
+  --chart-grid: #24242c;
+  --chart-axis: #474752;
+}
+
+:root.dark {
+  --page-bg: var(--bg);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-text: var(--accent-text);
+  --color-fav: var(--fav);
+  --color-list: var(--list);
+  --color-seen: var(--seen);
+  --color-coll: var(--coll);
+  --color-danger: var(--danger);
+  --color-page: var(--page-bg);
+  --color-chart-rating: var(--chart-rating);
+  --color-chart-seen: var(--chart-seen);
+  --color-chart-grid: var(--chart-grid);
+  --color-chart-axis: var(--chart-axis);
+}
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Instrument Serif', ui-serif, Georgia, 'Times New Roman', serif;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-fade-in: fade-in 0.35s var(--ease-out-expo) both;
+  --animate-fade-up: fade-up 0.5s var(--ease-out-expo) both;
+  --animate-scale-in: scale-in 0.22s var(--ease-out-expo) both;
+  --animate-sheet-up: sheet-up 0.32s var(--ease-out-expo) both;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-ken-burns: ken-burns 14s ease-out both;
+  --animate-progress: progress linear both;
+  --animate-toast-in: toast-in 0.35s var(--ease-out-expo) both;
+  --animate-nav-progress: nav-progress 2.4s var(--ease-out-expo) both;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes scale-in {
+    from { opacity: 0; transform: translateY(6px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes sheet-up {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  @keyframes shimmer {
+    from { background-position: 150% 0; }
+    to { background-position: -50% 0; }
+  }
+  @keyframes ken-burns {
+    from { transform: scale(1.02); }
+    to { transform: scale(1.1); }
+  }
+  @keyframes progress {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+  @keyframes nav-progress {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(0.85); }
+  }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(12px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+}
+
+/* ── Base ─────────────────────────────────────────────────────────────────── */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-padding-top: 5rem;
+  }
+
+  /* Lock page scroll while a modal dialog is open. */
+  html:has(dialog[open]:modal) {
+    overflow: hidden;
+  }
+
+  body {
+    @apply bg-bg font-sans text-fg;
+    font-feature-settings: 'cv11', 'ss01';
+    min-height: 100dvh;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--accent) 45%, transparent);
+    color: var(--fg);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  button,
+  [role='button'],
+  summary,
+  label[for] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  dialog {
+    color: inherit;
+  }
+
+  dialog::backdrop {
+    background: rgb(5 5 8 / 0.72);
+    backdrop-filter: blur(6px);
+    animation: fade-in 0.2s ease-out both;
+  }
+
+  input[type='search']::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  img {
+    color: transparent; /* hides alt text flashes while images load */
+  }
+
+  /* Thin, theme-aware scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface-3) transparent;
+  }
+}
+
+/* ── Components ───────────────────────────────────────────────────────────── */
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10;
+  }
+
+  .skeleton {
+    background: linear-gradient(
+      100deg,
+      var(--surface-2) 30%,
+      color-mix(in oklab, var(--surface-3) 85%, var(--fg) 4%) 50%,
+      var(--surface-2) 70%
+    );
+    background-size: 300% 100%;
+    @apply animate-shimmer;
+  }
+
+  .glass {
+    background: rgb(12 12 16 / 0.55);
+    backdrop-filter: blur(12px) saturate(140%);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Film-grain texture for cinematic headers */
+  .grain::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.07;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  /* Native range input styling (used by the filter sliders) */
+  .range {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    width: 100%;
+    height: 1.5rem;
+  }
+  .range::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: transparent;
+  }
+  .range::-moz-range-track {
+    height: 4px;
+    background: transparent;
+  }
+  .range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    pointer-events: auto;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin-top: calc(2px - 0.575rem);
+    border-radius: 999px;
+    background: var(--accent);
+    border: 3px solid var(--surface);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+    transition: transform 0.15s ease;
+  }
+  .range::-moz-range-thumb {
+    pointer-events: auto;
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 999px;
+    background: var(--accent);
+    border: 3px solid var(--surface);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  }
+  .range:active::-webkit-slider-thumb {
+    transform: scale(1.15);
+  }
+  .range:focus-visible {
+    outline: none;
+  }
+  .range:focus-visible::-webkit-slider-thumb {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .range:focus-visible::-moz-range-thumb {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Full-bleed horizontal rows whose first item lines up with .container-page content. */
+@utility row-gutter {
+  --gutter: 1rem;
+  padding-inline: max(var(--gutter), calc((100% - 1440px) / 2 + var(--gutter)));
+  scroll-padding-inline: max(var(--gutter), calc((100% - 1440px) / 2 + var(--gutter)));
+  @media (width >= 40rem) {
+    --gutter: 1.5rem;
+  }
+  @media (width >= 64rem) {
+    --gutter: 2.5rem;
+  }
+}
+
+/* Fades a scroll container's edges (used by chip and tab strips). */
+@utility fade-x {
+  mask-image: linear-gradient(to right, transparent, #000 1.25rem, #000 calc(100% - 1.25rem), transparent);
+}
+
+/* Respect users who prefer less motion: keep fades, drop movement. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

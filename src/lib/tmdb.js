@@ -1,601 +1,270 @@
-import axios from 'axios'
+import { API_BASE, IS_API_CONFIGURED } from './config';
+import { filterMovies, getCertification, isExplicit } from './contentFilter';
+import { buildDiscoverRequest } from './discover';
+import { isValidYouTubeKey } from './format';
 
-const API_KEY = 'YOUR_TMDB_API_KEY'
-const BASE_URL = 'https://api.themoviedb.org/3'
+const LANGUAGE = 'en-US';
 
-// Enhanced content filtering parameters
-const CONTENT_SAFETY_PARAMS = {
-  include_adult: false,
-  certification_country: 'US',
-  'certification.lte': 'PG-13', // Only G, PG, and PG-13 rated movies
-  language: 'en-US'
-}
-
-// Create axios instance with enhanced default config
-const tmdbApi = axios.create({
-  baseURL: BASE_URL,
-  params: {
-    api_key: API_KEY,
-    ...CONTENT_SAFETY_PARAMS
+export class ApiError extends Error {
+  constructor(message, { status = 0, code = 'unknown' } = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
   }
-})
-
-// Comprehensive adult content filtering function (enhanced)
-const filterAdultContent = (movies) => {
-  return movies.filter(movie => {
-    // Primary adult filter
-    if (movie.adult === true) return false
-    
-    // Enhanced genre filtering - exclude potentially problematic genres
-    const excludedGenres = [
-      10770, // TV Movie (can contain adult content)
-      99,    // Documentary (might contain mature themes)
-      36     // History (might contain war/violence themes)
-    ]
-    if (movie.genre_ids?.some(id => excludedGenres.includes(id))) return false
-    
-    // Expanded keyword filtering for inappropriate content
-    const inappropriateKeywords = [
-      // Explicit content keywords
-      'xxx', 'porn', 'erotic', 'seduction', 'lust', 'desire', 'temptation',
-      'intimate', 'sensual', 'passion', 'forbidden', 'affair', 'mistress',
-      'stepmom', 'stepson', 'stepdaughter', 'stepfather', 'rape',
-      'golden lotus', 'dead 3', 'emmanuelle', 'debbie does', 'naughty',
-      'sins of', 'confessions', 'secret desires', 'fifty shades',
-      'explicit', 'uncensored', 'uncut', 'director\'s cut', 'extended cut',
-      
-      // Violence and mature themes
-      'massacre', 'slaughter', 'torture', 'gore', 'brutal', 'savage',
-      'psychopath', 'serial killer', 'murder', 'bloodbath', 'carnage',
-      
-      // Drug and substance abuse
-      'cocaine', 'heroin', 'meth', 'drugs', 'addiction', 'overdose',
-      'drug dealer', 'cartel', 'trafficking',
-      
-      // Disturbing themes
-      'cult', 'satanic', 'demon', 'possessed', 'exorcism', 'occult',
-      'suicide', 'self-harm', 'depression', 'mental illness'
-    ]
-    
-    const title = movie.title?.toLowerCase() || ''
-    const overview = movie.overview?.toLowerCase() || ''
-    
-    for (const keyword of inappropriateKeywords) {
-      if (title.includes(keyword) || overview.includes(keyword)) {
-        return false
-      }
-    }
-    
-    // Enhanced rating filters
-    if (movie.vote_average === 0 && movie.vote_count < 100) return false
-    
-    // Filter out movies with very low ratings (might indicate poor quality)
-    if (movie.vote_average < 3.0 && movie.vote_count > 50) return false
-    
-    // Additional safety patterns
-    const suspiciousPatterns = [
-      /\b\d+[\s-]*\d+[\s-]*\d+\b/, // Phone number patterns
-      /\bxxx\b/i,
-      /\bnsfw\b/i,
-      /\br-rated\b/i,
-      /\bunrated\b/i,
-      /\badult\s+film\b/i
-    ]
-    
-    for (const pattern of suspiciousPatterns) {
-      if (pattern.test(title) || pattern.test(overview)) {
-        return false
-      }
-    }
-    
-    return true
-  })
 }
 
-// Enhanced parameter building function
-const buildSafeParams = (additionalParams = {}) => {
+const ERROR_MESSAGES = {
+  not_configured:
+    'Movie data is unavailable: the TMDB proxy is not configured. See "Deploying" in the README.',
+  network: "Couldn't reach the movie database. Check your connection and try again.",
+  not_found: "We couldn't find that title.",
+  rate_limited: 'Too many requests right now. Give it a few seconds and try again.',
+  forbidden: 'This site is not allowed to use the movie proxy (check ALLOWED_ORIGINS in proxy/wrangler.toml).',
+  proxy_not_configured: 'The movie proxy has no TMDB credentials. Add TMDB_ACCESS_TOKEN or TMDB_API_KEY (see .env.example).',
+  upstream_auth: 'The TMDB credentials on the proxy were rejected. Check or rotate the key.',
+  server: 'The movie database is having trouble right now. Please try again shortly.',
+};
+
+function toApiError(status, body) {
+  const proxyCode = body?.error;
+  let code = 'server';
+  if (status === 404) code = 'not_found';
+  else if (status === 429) code = 'rate_limited';
+  else if (status === 403 && proxyCode === 'origin_not_allowed') code = 'forbidden';
+  else if (proxyCode === 'proxy_not_configured') code = 'proxy_not_configured';
+  else if (proxyCode === 'upstream_auth_failed') code = 'upstream_auth';
+  return new ApiError(ERROR_MESSAGES[code], { status, code });
+}
+
+/** Low-level GET against the proxy. Params are sorted so URLs are cache-friendly. */
+export async function tmdbGet(path, params = {}) {
+  if (!IS_API_CONFIGURED) {
+    throw new ApiError(ERROR_MESSAGES.not_configured, { code: 'not_configured' });
+  }
+
+  const merged = { language: LANGUAGE, ...params };
+  const search = new URLSearchParams();
+  for (const key of Object.keys(merged).sort()) {
+    const value = merged[key];
+    if (value === undefined || value === null || value === '') continue;
+    search.set(key, String(value));
+  }
+  const query = search.toString();
+  const url = `${API_BASE}${path}${query ? `?${query}` : ''}`;
+
+  let response;
+  try {
+    response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'omit' });
+  } catch {
+    throw new ApiError(ERROR_MESSAGES.network, { code: 'network' });
+  }
+
+  if (!response.ok) {
+    let body = null;
+    try {
+      body = await response.json();
+    } catch {
+      /* non-JSON error body */
+    }
+    throw toApiError(response.status, body);
+  }
+
+  return response.json();
+}
+
+function toPage(data) {
   return {
-    ...CONTENT_SAFETY_PARAMS,
-    ...additionalParams
-  }
+    results: filterMovies(data?.results),
+    page: data?.page ?? 1,
+    totalPages: Math.max(1, Math.min(data?.total_pages ?? 1, 500)),
+    totalResults: data?.total_results ?? 0,
+  };
 }
 
-// Get popular movies with enhanced certification filtering
-export async function getPopularMovies(page = 1) {
-  try {
-    const response = await tmdbApi.get('/discover/movie', {
-      params: buildSafeParams({
-        page,
-        sort_by: 'popularity.desc',
-        'vote_count.gte': 100 // Ensure quality content
-      })
-    })
-    
-    const filteredMovies = filterAdultContent(response.data.results)
-    
-    return {
-      movies: filteredMovies,
-      totalPages: Math.min(response.data.total_pages, 500),
-      currentPage: page,
-      totalResults: response.data.total_results
-    }
-  } catch (error) {
-    console.error('Error fetching popular movies:', error)
-    throw new Error('Failed to fetch popular movies')
+/* ── Lists ───────────────────────────────────────────────────────────────── */
+
+export async function discoverMovies(filters, options) {
+  const { path, params } = buildDiscoverRequest(filters, options);
+  const page = toPage(await tmdbGet(path, params));
+
+  // Regional theatrical data is thin for some countries; fall back to the US.
+  const isTheatrical = filters.category === 'now_playing';
+  if (isTheatrical && page.totalResults === 0 && options?.region && options.region !== 'US') {
+    return discoverMovies(filters, { ...options, region: 'US' });
   }
+  return page;
 }
 
-// Get trending movies with certification filtering
-export async function getTrendingMovies(timeWindow = 'week', page = 1) {
-  try {
-    // Note: trending endpoint doesn't support certification params, so we use discover with trending-like sorting
-    const response = await tmdbApi.get('/discover/movie', {
-      params: buildSafeParams({
-        page,
-        sort_by: 'popularity.desc',
-        'primary_release_date.gte': getDateWeeksAgo(timeWindow === 'week' ? 1 : 4),
-        'vote_count.gte': 50
-      })
-    })
-    
-    const filteredMovies = filterAdultContent(response.data.results)
-    
-    return {
-      movies: filteredMovies,
-      totalPages: Math.min(response.data.total_pages, 500),
-      currentPage: page,
-      totalResults: response.data.total_results
-    }
-  } catch (error) {
-    console.error('Error fetching trending movies:', error)
-    throw new Error('Failed to fetch trending movies')
-  }
+export async function getTrending(window = 'week', page = 1) {
+  return toPage(await tmdbGet(`/trending/movie/${window === 'day' ? 'day' : 'week'}`, { page }));
 }
 
-// Get top rated movies with certification filtering
-export async function getTopRatedMovies(page = 1) {
-  try {
-    const response = await tmdbApi.get('/discover/movie', {
-      params: buildSafeParams({
-        page,
-        sort_by: 'vote_average.desc',
-        'vote_count.gte': 300, // Higher threshold for top rated
-        'vote_average.gte': 7.0
-      })
-    })
-    
-    const filteredMovies = filterAdultContent(response.data.results)
-    
-    return {
-      movies: filteredMovies,
-      totalPages: Math.min(response.data.total_pages, 500),
-      currentPage: page,
-      totalResults: response.data.total_results
-    }
-  } catch (error) {
-    console.error('Error fetching top rated movies:', error)
-    throw new Error('Failed to fetch top rated movies')
-  }
+export async function getRecommendations(movieId) {
+  const data = await tmdbGet(`/movie/${Number(movieId)}/recommendations`, { page: 1 });
+  return filterMovies(data?.results);
 }
 
-// Get upcoming movies with certification filtering
-export async function getUpcomingMovies(page = 1) {
-  try {
-    const today = new Date().toISOString().split('T')[0]
-    const futureDate = new Date()
-    futureDate.setMonth(futureDate.getMonth() + 6)
-    
-    const response = await tmdbApi.get('/discover/movie', {
-      params: buildSafeParams({
-        page,
-        'primary_release_date.gte': today,
-        'primary_release_date.lte': futureDate.toISOString().split('T')[0],
-        sort_by: 'primary_release_date.asc'
-      })
-    })
-    
-    const filteredMovies = filterAdultContent(response.data.results)
-    
-    return {
-      movies: filteredMovies,
-      totalPages: Math.min(response.data.total_pages, 500),
-      currentPage: page,
-      totalResults: response.data.total_results
-    }
-  } catch (error) {
-    console.error('Error fetching upcoming movies:', error)
-    throw new Error('Failed to fetch upcoming movies')
-  }
-}
+/* ── Search ──────────────────────────────────────────────────────────────── */
 
-// Discover movies by genre with enhanced filtering
-export async function discoverMoviesByGenre(genreId, page = 1, sortBy = 'popularity.desc') {
-  try {
-    const response = await tmdbApi.get('/discover/movie', {
-      params: buildSafeParams({
-        page,
-        with_genres: genreId,
-        sort_by: sortBy,
-        'vote_count.gte': 100
-      })
-    })
-    
-    const filteredMovies = filterAdultContent(response.data.results)
-    
-    return {
-      movies: filteredMovies,
-      totalPages: Math.min(response.data.total_pages, 500),
-      currentPage: page,
-      totalResults: response.data.total_results
-    }
-  } catch (error) {
-    console.error('Error discovering movies:', error)
-    throw new Error('Failed to discover movies')
-  }
-}
-
-// Enhanced search movies with certification filtering
 export async function searchMovies(query, page = 1) {
-  try {
-    if (!query || query.trim() === '') {
-      return getPopularMovies(page)
-    }
-
-    // First try search endpoint (doesn't support certification)
-    let response = await axios.get(`${BASE_URL}/search/movie`, {
-      params: {
-        api_key: API_KEY,
-        query: encodeURIComponent(query.trim()),
-        page,
-        include_adult: false,
-        language: 'en-US'
-      }
-    })
-    
-    let filteredMovies = filterAdultContent(response.data.results)
-    
-    // If search results are insufficient, supplement with discover
-    if (filteredMovies.length < 5 && page === 1) {
-      try {
-        const discoverResponse = await tmdbApi.get('/discover/movie', {
-          params: buildSafeParams({
-            page,
-            sort_by: 'popularity.desc',
-            with_keywords: await getKeywordId(query)
-          })
-        })
-        
-        const discoverFiltered = filterAdultContent(discoverResponse.data.results)
-        filteredMovies = [...filteredMovies, ...discoverFiltered]
-          .filter((movie, index, self) => 
-            index === self.findIndex(m => m.id === movie.id)
-          )
-          .slice(0, 20)
-      } catch (discoverError) {
-        console.warn('Discover fallback failed:', discoverError)
-      }
-    }
-    
-    return {
-      movies: filteredMovies,
-      totalPages: Math.min(response.data.total_pages, 500),
-      currentPage: page,
-      totalResults: response.data.total_results,
-      searchQuery: query
-    }
-  } catch (error) {
-    console.error('Error searching movies:', error)
-    throw new Error('Failed to search movies')
-  }
+  const trimmed = String(query || '').trim().slice(0, 100);
+  if (!trimmed) return { results: [], page: 1, totalPages: 1, totalResults: 0 };
+  return toPage(await tmdbGet('/search/movie', { query: trimmed, page, include_adult: false }));
 }
 
-// Get movie details with enhanced safety checks
-export async function getMovieDetails(id) {
-  try {
-    const response = await axios.get(`${BASE_URL}/movie/${id}`, {
-      params: {
-        api_key: API_KEY,
-        language: 'en-US'
-      }
-    })
-    
-    const movie = response.data
-    
-    // Enhanced safety checks
-    if (movie.adult === true) {
-      throw new Error('Content not available')
-    }
-    
-    // Check certification
-    const releases = await getMovieReleases(id)
-    const usRelease = releases.find(release => release.iso_3166_1 === 'US')
-    if (usRelease && usRelease.release_dates?.length > 0) {
-      const certification = usRelease.release_dates[0].certification
-      const allowedRatings = ['G', 'PG', 'PG-13', '']
-      if (certification && !allowedRatings.includes(certification)) {
-        throw new Error('Content not available')
-      }
-    }
-    
-    // Additional content filtering
-    const filteredMovie = filterAdultContent([movie])
-    if (filteredMovie.length === 0) {
-      throw new Error('Content not available')
-    }
-    
-    return movie
-  } catch (error) {
-    console.error('Error fetching movie details:', error)
-    
-    if (error.response?.status === 404) {
-      throw new Error('Movie not found')
-    }
-    
-    if (error.message === 'Content not available') {
-      throw new Error('Content not available')
-    }
-    
-    throw new Error('Failed to fetch movie details')
-  }
+function toPerson(person) {
+  return {
+    id: person.id,
+    name: person.name,
+    profile_path: person.profile_path ?? null,
+    known_for_department: person.known_for_department ?? null,
+    known_for: (person.known_for || [])
+      .filter((item) => item?.media_type === 'movie' && !isExplicit(item))
+      .map((item) => item.title)
+      .filter(Boolean)
+      .slice(0, 3),
+  };
 }
 
-// Get movie releases (for certification checking)
-async function getMovieReleases(id) {
-  try {
-    const response = await axios.get(`${BASE_URL}/movie/${id}/release_dates`, {
-      params: {
-        api_key: API_KEY
-      }
-    })
-    return response.data.results
-  } catch (error) {
-    console.warn('Failed to fetch movie releases:', error)
-    return []
-  }
+export async function searchPeople(query) {
+  const trimmed = String(query || '').trim().slice(0, 100);
+  if (!trimmed) return [];
+  const data = await tmdbGet('/search/person', { query: trimmed, page: 1, include_adult: false });
+  return (data?.results || [])
+    .filter((person) => person && !person.adult && Number.isInteger(person.id))
+    .map(toPerson);
 }
 
-// Get movie videos with content filtering
-export async function getMovieVideos(id) {
-  try {
-    const response = await axios.get(`${BASE_URL}/movie/${id}/videos`, {
-      params: {
-        api_key: API_KEY,
-        language: 'en-US'
-      }
-    })
-    
-    return response.data.results.filter(video => {
-      const allowedTypes = ['Trailer', 'Teaser', 'Clip', 'Behind the Scenes', 'Featurette']
-      const allowedSites = ['YouTube']
-      
-      return allowedTypes.includes(video.type) && 
-             allowedSites.includes(video.site) &&
-             !video.name?.toLowerCase().includes('red band')
-    })
-  } catch (error) {
-    console.error('Error fetching movie videos:', error)
-    return []
-  }
-}
+/* ── Movie details ───────────────────────────────────────────────────────── */
 
-// Get similar movies with certification filtering
-export async function getSimilarMovies(id) {
-  try {
-    const response = await axios.get(`${BASE_URL}/movie/${id}/similar`, {
-      params: {
-        api_key: API_KEY,
-        language: 'en-US',
-        include_adult: false
-      }
-    })
-    
-    const filteredMovies = filterAdultContent(response.data.results)
-    return filteredMovies.slice(0, 12)
-  } catch (error) {
-    console.error('Error fetching similar movies:', error)
-    return []
-  }
-}
+const VIDEO_TYPES = ['Trailer', 'Teaser', 'Clip', 'Featurette', 'Behind the Scenes', 'Bloopers'];
 
-// Get movie recommendations with certification filtering
-export async function getMovieRecommendations(id) {
-  try {
-    const response = await axios.get(`${BASE_URL}/movie/${id}/recommendations`, {
-      params: {
-        api_key: API_KEY,
-        language: 'en-US',
-        include_adult: false
-      }
-    })
-    
-    const filteredMovies = filterAdultContent(response.data.results)
-    return filteredMovies.slice(0, 12)
-  } catch (error) {
-    console.error('Error fetching movie recommendations:', error)
-    return []
-  }
-}
+export function pickVideos(results) {
+  const score = (video) =>
+    (video.type === 'Trailer' ? 100 : video.type === 'Teaser' ? 60 : 0) +
+    (video.official ? 20 : 0) +
+    (/official trailer/i.test(video.name || '') ? 10 : 0);
 
-// Get movie genres with filtering
-export async function getMovieGenres() {
-  try {
-    const response = await axios.get(`${BASE_URL}/genre/movie/list`, {
-      params: {
-        api_key: API_KEY,
-        language: 'en-US'
-      }
-    })
-    
-    // Filter out potentially problematic genres
-    const excludedGenres = ['Horror', 'Thriller', 'War', 'Crime']
-    const safeGenres = response.data.genres.filter(genre => 
-      !excludedGenres.includes(genre.name)
+  return (results || [])
+    .filter(
+      (video) =>
+        video?.site === 'YouTube' &&
+        isValidYouTubeKey(video.key) &&
+        VIDEO_TYPES.includes(video.type) &&
+        !/red band/i.test(video.name || ''),
     )
-    
-    return safeGenres
-  } catch (error) {
-    console.error('Error fetching genres:', error)
-    return []
+    .sort((a, b) => score(b) - score(a) || String(b.published_at).localeCompare(String(a.published_at)))
+    .map((video) => ({
+      id: video.id,
+      key: video.key,
+      name: video.name,
+      type: video.type,
+      official: Boolean(video.official),
+      published_at: video.published_at,
+    }));
+}
+
+const WRITING_JOBS = ['Screenplay', 'Writer', 'Story', 'Novel', 'Author', 'Characters'];
+
+function uniqueBy(items, key) {
+  const seen = new Set();
+  return items.filter((item) => {
+    const value = key(item);
+    if (seen.has(value)) return false;
+    seen.add(value);
+    return true;
+  });
+}
+
+export async function getMovieDetails(id) {
+  const movieId = Number(id);
+  if (!Number.isInteger(movieId) || movieId <= 0) {
+    throw new ApiError(ERROR_MESSAGES.not_found, { status: 404, code: 'not_found' });
   }
+
+  const data = await tmdbGet(`/movie/${movieId}`, {
+    append_to_response: 'videos,credits,recommendations,similar,release_dates,watch/providers,keywords,external_ids',
+    include_video_language: 'en,null',
+  });
+  // Adult titles are never shown, even from a direct link.
+  if (data.adult) throw new ApiError(ERROR_MESSAGES.not_found, { status: 404, code: 'not_found' });
+
+  const crew = data.credits?.crew || [];
+  const cast = (data.credits?.cast || []).slice().sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+
+  return {
+    ...data,
+    certification: getCertification(data.release_dates),
+    videos: pickVideos(data.videos?.results),
+    cast,
+    crew,
+    directors: uniqueBy(crew.filter((person) => person.job === 'Director'), (person) => person.id),
+    writers: uniqueBy(crew.filter((person) => WRITING_JOBS.includes(person.job)), (person) => person.id).slice(0, 4),
+    composers: uniqueBy(crew.filter((person) => person.job === 'Original Music Composer'), (person) => person.id),
+    recommendations: filterMovies(data.recommendations?.results),
+    similar: filterMovies(data.similar?.results),
+    providers: data['watch/providers']?.results || {},
+    keywordList: (data.keywords?.keywords || []).slice(0, 18),
+    imdbId: /^tt\d{5,10}$/.test(data.external_ids?.imdb_id || data.imdb_id || '')
+      ? data.external_ids?.imdb_id || data.imdb_id
+      : null,
+  };
 }
 
-// Get movie cast and crew with filtering
-export async function getMovieCredits(id) {
-  try {
-    const response = await axios.get(`${BASE_URL}/movie/${id}/credits`, {
-      params: {
-        api_key: API_KEY,
-        language: 'en-US'
-      }
-    })
-    
-    return {
-      cast: response.data.cast.slice(0, 20),
-      crew: response.data.crew.filter(person => 
-        ['Director', 'Producer', 'Executive Producer', 'Writer', 'Screenplay', 'Story', 'Director of Photography', 'Original Music Composer'].includes(person.job)
-      )
-    }
-  } catch (error) {
-    console.error('Error fetching movie credits:', error)
-    return { cast: [], crew: [] }
+/** Plain movie details (runtime, genres) without the extras; used to complete saved movies. */
+export async function getMovieBasics(id) {
+  const movieId = Number(id);
+  if (!Number.isInteger(movieId) || movieId <= 0) {
+    throw new ApiError(ERROR_MESSAGES.not_found, { status: 404, code: 'not_found' });
   }
+  const data = await tmdbGet(`/movie/${movieId}`);
+  if (data.adult) throw new ApiError(ERROR_MESSAGES.not_found, { status: 404, code: 'not_found' });
+  return data;
 }
 
-// Get movies by rating range with certification filtering
-export async function getMoviesByRating(minRating = 7, maxRating = 10, page = 1) {
-  try {
-    const response = await tmdbApi.get('/discover/movie', {
-      params: buildSafeParams({
-        page,
-        'vote_average.gte': minRating,
-        'vote_average.lte': maxRating,
-        'vote_count.gte': 500,
-        sort_by: 'vote_average.desc'
-      })
-    })
-    
-    const filteredMovies = filterAdultContent(response.data.results)
-    
-    return {
-      movies: filteredMovies,
-      totalPages: Math.min(response.data.total_pages, 500),
-      currentPage: page,
-      totalResults: response.data.total_results
-    }
-  } catch (error) {
-    console.error('Error fetching movies by rating:', error)
-    throw new Error('Failed to fetch movies by rating')
+export async function getMovieVideos(id) {
+  const data = await tmdbGet(`/movie/${Number(id)}/videos`, { include_video_language: 'en,null' });
+  return pickVideos(data?.results);
+}
+
+/** A franchise ("Harry Potter Collection") — not to be confused with the user's own collections. */
+export async function getFranchise(id) {
+  const data = await tmdbGet(`/collection/${Number(id)}`);
+  const parts = filterMovies(data?.parts).sort((a, b) =>
+    String(a.release_date || '9999').localeCompare(String(b.release_date || '9999')),
+  );
+  return { id: data.id, name: data.name, overview: data.overview, backdrop_path: data.backdrop_path, parts };
+}
+
+/* ── People ──────────────────────────────────────────────────────────────── */
+
+export async function getPersonDetails(id) {
+  const personId = Number(id);
+  if (!Number.isInteger(personId) || personId <= 0) {
+    throw new ApiError(ERROR_MESSAGES.not_found, { status: 404, code: 'not_found' });
   }
-}
 
-// Get now playing movies with certification filtering
-export async function getNowPlayingMovies(page = 1) {
-  try {
-    const today = new Date().toISOString().split('T')[0]
-    const pastDate = new Date()
-    pastDate.setMonth(pastDate.getMonth() - 2)
-    
-    const response = await tmdbApi.get('/discover/movie', {
-      params: buildSafeParams({
-        page,
-        'primary_release_date.gte': pastDate.toISOString().split('T')[0],
-        'primary_release_date.lte': today,
-        sort_by: 'primary_release_date.desc'
-      })
-    })
-    
-    const filteredMovies = filterAdultContent(response.data.results)
-    
-    return {
-      movies: filteredMovies,
-      totalPages: Math.min(response.data.total_pages, 500),
-      currentPage: page,
-      totalResults: response.data.total_results
-    }
-  } catch (error) {
-    console.error('Error fetching now playing movies:', error)
-    throw new Error('Failed to fetch now playing movies')
-  }
-}
+  const data = await tmdbGet(`/person/${personId}`, { append_to_response: 'movie_credits,external_ids' });
+  if (data.adult) throw new ApiError(ERROR_MESSAGES.not_found, { status: 404, code: 'not_found' });
 
-// Helper function to get date weeks ago
-function getDateWeeksAgo(weeks) {
-  const date = new Date()
-  date.setDate(date.getDate() - (weeks * 7))
-  return date.toISOString().split('T')[0]
-}
+  const cast = (data.movie_credits?.cast || []).filter((credit) => !isExplicit(credit));
+  const crew = (data.movie_credits?.crew || []).filter((credit) => !isExplicit(credit));
 
-// Helper function to get keyword ID (simplified version)
-async function getKeywordId(query) {
-  try {
-    const response = await axios.get(`${BASE_URL}/search/keyword`, {
-      params: {
-        api_key: API_KEY,
-        query: query
-      }
-    })
-    return response.data.results[0]?.id || null
-  } catch (error) {
-    return null
-  }
-}
+  const knownFor = uniqueBy(
+    [...cast, ...crew].filter((credit) => credit.poster_path),
+    (credit) => credit.id,
+  )
+    .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0))
+    .slice(0, 16);
 
-// Family-friendly movie discovery
-export async function getFamilyFriendlyMovies(page = 1) {
-  try {
-    const response = await tmdbApi.get('/discover/movie', {
-      params: buildSafeParams({
-        page,
-        'certification.lte': 'PG', // Only G and PG rated
-        with_genres: '16,10751,35,12', // Animation, Family, Comedy, Adventure
-        sort_by: 'popularity.desc',
-        'vote_count.gte': 100
-      })
-    })
-    
-    const filteredMovies = filterAdultContent(response.data.results)
-    
-    return {
-      movies: filteredMovies,
-      totalPages: Math.min(response.data.total_pages, 500),
-      currentPage: page,
-      totalResults: response.data.total_results
-    }
-  } catch (error) {
-    console.error('Error fetching family-friendly movies:', error)
-    throw new Error('Failed to fetch family-friendly movies')
-  }
-}
-
-// Utility functions (same as before but with enhanced safety)
-export function getImageUrl(path, size = 'w500') {
-  if (!path) return null
-  return `https://image.tmdb.org/t/p/${size}${path}`
-}
-
-export function formatRuntime(minutes) {
-  if (!minutes) return 'N/A'
-  const hours = Math.floor(minutes / 60)
-  const mins = minutes % 60
-  return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`
-}
-
-export function formatMoney(amount) {
-  if (!amount) return 'N/A'
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount)
-}
-
-export function formatDate(dateString) {
-  if (!dateString) return 'N/A'
-  const date = new Date(dateString)
-  return date.toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  })
+  return {
+    ...data,
+    cast,
+    crew,
+    knownFor,
+    imdbId: /^nm\d{5,10}$/.test(data.external_ids?.imdb_id || data.imdb_id || '')
+      ? data.external_ids?.imdb_id || data.imdb_id
+      : null,
+  };
 }

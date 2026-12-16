@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>YML · Your Movie List</title>
+    <meta name="description" content="Your Movie List App Created by Ali Slil — discover movies, keep a watchlist, rate what you've seen and curate your own collections." />
+    <meta name="theme-color" content="#0b0b0f" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="YML · Your Movie List" />
+    <meta property="og:description" content="Discover movies, keep a watchlist, rate what you've seen and curate your own collections." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://image.tmdb.org" />
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem('moviehub-theme');
+          var dark = stored === 'light' ? false : stored === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : true;
+          document.documentElement.classList.toggle('dark', dark);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', dark ? '#0b0b0f' : '#f6f5f3');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <noscript>
+      <p>YML needs JavaScript to run. Please enable it and reload the page.</p>
+    </noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

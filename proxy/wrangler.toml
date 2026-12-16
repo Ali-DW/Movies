@@ -1,0 +1,22 @@
+# Cloudflare Worker that proxies the TMDB API for YML.
+# Docs: see "Deploying" in the project README.
+
+name = "yml-tmdb-proxy"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+# Sites allowed to call this proxy from a browser (exact origins, comma separated).
+# Add your own domain here if you host the site somewhere else.
+ALLOWED_ORIGINS = "https://ali-dw.github.io,http://localhost:3000,http://localhost:4173"
+
+# Per-visitor rate limit: 120 requests per 60 seconds per IP.
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 120, period = 60 }
+
+# Secrets are NOT stored here. Set one of them with:
+#   npx wrangler secret put TMDB_ACCESS_TOKEN
+#   npx wrangler secret put TMDB_API_KEY
