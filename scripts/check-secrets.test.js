@@ -5,7 +5,7 @@ import { findSecrets, parseEnvCredentials } from './check-secrets.js';
 const FAKE_KEY = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
 
 describe('findSecrets', () => {
-  it('catches a key kept in a constant, as the original app shipped it', () => {
+  it('catches a key kept in a constant after minification', () => {
     // What a minifier makes of `const API_KEY = '…'; params: { api_key: API_KEY }`.
     const bundle = `const Pe="${FAKE_KEY}";fetch(u,{params:{api_key:Pe,page:1}})`;
     expect(findSecrets(bundle)).not.toEqual([]);

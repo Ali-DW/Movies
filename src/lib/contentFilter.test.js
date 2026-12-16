@@ -18,7 +18,6 @@ describe('isExplicit', () => {
     expect(isExplicit('Inception')).toBe(true);
   });
 
-  // The old filter hid any title containing a 3+ digit number or everyday words.
   it.each([
     ['1917', 'Two young British soldiers during the First World War.'],
     ['Blade Runner 2049', 'Thirty years after the events of the first film.'],

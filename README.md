@@ -30,7 +30,7 @@ Movie data comes from [TMDB](https://www.themoviedb.org/). Your library lives on
 - Dark, light or system theme. Responsive from phones (bottom tab bar, bottom sheets) to wide screens.
 - Keyboard and screen-reader friendly. Respects *reduce motion*.
 - **Family-friendly mode** (on by default) limits lists to movies rated up to PG-13 and asks before opening a higher-rated movie. Explicit titles are always hidden.
-- Backup and restore from Settings. Backups from the previous version of the app work too.
+- Backup and restore from Settings.
 
 ## Getting started
 
@@ -66,19 +66,12 @@ To try a production build locally against the built-in proxy:
 VITE_TMDB_PROXY_URL=/tmdb npm run build && npm run preview
 ```
 
-## Security
+## How it works
 
-The first version of the app had the TMDB API key written into the source code. That put it in the public JavaScript bundle and in the git history, where anyone could copy and use it. This version works differently:
-
-- **The key lives only on a server.** In production, the browser calls a small [Cloudflare Worker](proxy/) that holds the key as an encrypted secret and adds it to each request. In development, the Vite dev server does the same job.
-- **The proxy is locked down.** It accepts only `GET`/`HEAD` requests to an allowlist of read-only TMDB endpoints. It strips credential parameters sent by the client, refuses browsers on other websites (`ALLOWED_ORIGINS`), rate-limits each visitor and never passes TMDB's headers back. The same code runs in the Worker and in the dev server, and it is covered by tests.
-- **Strict Content Security Policy.** The production page may only run its own scripts, load images from TMDB and YouTube, and embed videos from `youtube-nocookie.com`.
-- **Untrusted data is sanitized.** Everything read from `localStorage` or an imported backup is validated field by field: types, lengths, ids, image paths and dates. External links must be `http(s)`, and YouTube ids are validated before they reach an embed URL.
-- **Smaller attack surface.** No source maps are published, the app refuses to run inside other sites' frames, and adult titles are blocked even from direct links.
-- **Checks in CI.** Every deploy runs the linter, the tests, `npm audit` on production dependencies, and a secret scan of the built files.
-
-> [!IMPORTANT]
-> The old key is still in this repository's git history and in copies of the old site, so treat it as public. **Regenerate it** at https://www.themoviedb.org/settings/api, then put the new key only in the Worker secret and your `.env.local`.
+- **No API keys in the browser.** Requests to TMDB go through a small [Cloudflare Worker](proxy/) that adds the key on the server. In development, the Vite dev server does the same job with identical rules.
+- **Locked-down proxy.** Read-only TMDB endpoints only, requests accepted only from the app's own site, and a per-visitor rate limit.
+- **Safe by default.** A strict Content Security Policy, validation of everything read from storage or imported from a backup, and fast edge caching.
+- **Checked on every deploy.** Lint, tests, a dependency audit and a scan that keeps credentials out of the published files.
 
 ## Deploying
 
@@ -123,7 +116,7 @@ Built with React 19, React Router 7, Vite and Tailwind CSS 4, with icons from [L
 
 ## Your data
 
-The library is stored in your browser's `localStorage` under the same keys as the first version of the app (`moviehub-*`), so existing data carries over. Clearing site data in the browser deletes it. Use *Settings → Backup & restore* to download a backup or move your library to another device.
+The library is stored in your browser's `localStorage` under `moviehub-*` keys. Clearing site data in the browser deletes it. Use *Settings → Backup & restore* to download a backup or move your library to another device.
 
 ## Credits
 

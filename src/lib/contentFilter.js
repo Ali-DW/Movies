@@ -9,10 +9,7 @@
  *     US certifications G, PG and PG-13, and puts an interstitial in front
  *     of detail pages for movies rated higher.
  *
- * The previous filter also removed any movie whose title or overview
- * contained a number with 3+ digits ("1917", "Blade Runner 2049", any year)
- * or everyday words such as "murder", "cult" or "passion". Those rules hid a
- * large part of the catalogue by mistake and are intentionally gone.
+ * Ordinary titles and words ("1917", "murder", "cult") are never filtered.
  */
 
 export const FAMILY_CERTIFICATIONS = ['G', 'PG', 'PG-13'];
