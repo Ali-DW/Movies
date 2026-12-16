@@ -38,7 +38,7 @@ function StartSearching() {
             </button>
           </div>
           <ul className="flex flex-wrap gap-2">
-            {history.map((query) => (
+            {history.map(({ query }) => (
               <li key={query} className="flex items-center rounded-full bg-surface-2 ring-1 ring-inset ring-line">
                 <Link
                   to={`/search?q=${encodeURIComponent(query)}`}

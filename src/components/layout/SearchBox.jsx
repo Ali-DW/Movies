@@ -67,7 +67,7 @@ export function SearchBox({ variant = 'popover', autoFocus = false, onDone, inpu
   const movies = searching ? (movieResults.data?.results ?? []).slice(0, 6) : [];
   const people = searching ? (peopleResults.data ?? []).slice(0, 3) : [];
   const recent = trimmed.length < MIN_QUERY ? history.slice(0, 8) : [];
-  for (const query of recent) options.push({ type: 'recent', key: `r-${query}`, query });
+  for (const { query } of recent) options.push({ type: 'recent', key: `r-${query}`, query });
   for (const movie of movies) options.push({ type: 'movie', key: `m-${movie.id}`, movie });
   for (const person of people) options.push({ type: 'person', key: `p-${person.id}`, person });
   if (trimmed.length >= MIN_QUERY) options.push({ type: 'all', key: 'all' });
